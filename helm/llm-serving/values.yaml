@@ -1,0 +1,63 @@
+replicaCount: 1
+
+image:
+  repository: vllm/vllm-openai
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+model:
+  name: "mistralai/Mistral-7B-Instruct-v0.2"
+  maxModelLen: 4096
+  dtype: "auto"
+  gpuMemoryUtilization: 0.90
+  maxNumSeqs: 256
+
+service:
+  type: ClusterIP
+  port: 8000
+
+ingress:
+  enabled: true
+  className: nginx
+  host: llm-inference.example.com
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+
+resources:
+  requests:
+    cpu: "4"
+    memory: "16Gi"
+    nvidia.com/gpu: "1"
+  limits:
+    cpu: "8"
+    memory: "32Gi"
+    nvidia.com/gpu: "1"
+
+nodeSelector:
+  cloud.google.com/gke-accelerator: "nvidia-l4"
+
+tolerations:
+  - key: "nvidia.com/gpu"
+    operator: "Exists"
+    effect: "NoSchedule"
+
+autoscaling:
+  minReplicas: 1
+  maxReplicas: 8
+  keda:
+    enabled: true
+    prometheusAddress: http://prometheus-operated.monitoring.svc.cluster.local:9090
+    query: "sum(vllm:num_requests_waiting)"
+    threshold: "10"
+    pollingInterval: 15
+    cooldownPeriod: 60
+
+prometheus:
+  serviceMonitor:
+    enabled: true
+    namespace: monitoring
+    interval: 15s
+
+huggingfaceSecret:
+  secretName: "hf-token"
+  key: "token"
